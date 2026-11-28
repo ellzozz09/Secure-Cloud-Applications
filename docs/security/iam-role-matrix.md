@@ -59,7 +59,7 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 - `iam:*`.
 - `secretsmanager:*`.
 
-**Status:** Role, CloudWatch Logs attachment, and X-Ray attachment implemented. DynamoDB and SQS permissions pending resource definitions.
+**Status:** Role, CloudWatch Logs attachment, X-Ray attachment, and DynamoDB/SQS application permissions implemented in Terraform. Resource integration, deployment, and permission validation pending.
 
 ### 3.3 ECS Task Execution Role
 
@@ -124,7 +124,7 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 | ECS execution role | Implemented |
 | ECS worker task role | Implemented |
 | API Gateway logging role | Implemented |
-| Lambda DynamoDB/SQS permissions | Pending |
+| Lambda DynamoDB/SQS permissions | Implemented in Terraform; resource integration and validation pending |
 | ECS execution ECR/Secrets permissions | Pending |
 | ECS worker SQS/DynamoDB/X-Ray permissions | Pending |
 | IAM Policy Simulator testing | Pending |
