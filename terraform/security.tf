@@ -236,6 +236,64 @@ resource "aws_iam_role" "ecs_execution" {
   }
 }
 
+
+# ---------------------------------------------------------
+# ECS Task Execution Role Permissions
+# ---------------------------------------------------------
+
+resource "aws_iam_policy" "ecs_execution" {
+  name        = "${var.project_name}-ecs-execution-policy"
+  description = "Least-privilege permissions for ECS task startup."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid      = "ECRAuthorization"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid    = "PullWorkerImage"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:BatchGetImage"
+        ]
+        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/depi/background-worker"
+      },
+      {
+        Sid    = "WriteWorkerLogs"
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents"
+        ]
+        Resource = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/depi/dev/worker:*"
+      },
+      {
+        Sid      = "ReadWorkerRuntimeSecret"
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/worker/runtime-config-*"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-ecs-execution-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_execution" {
+  role       = aws_iam_role.ecs_execution.name
+  policy_arn = aws_iam_policy.ecs_execution.arn
+}
+
+
 # ---------------------------------------------------------
 # ECS Worker Task Role
 # ---------------------------------------------------------
