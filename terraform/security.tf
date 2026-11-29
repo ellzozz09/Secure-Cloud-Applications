@@ -265,6 +265,60 @@ resource "aws_iam_role" "ecs_worker_task" {
 }
 
 # ---------------------------------------------------------
+# ECS Worker Task Application Permissions
+# ---------------------------------------------------------
+
+resource "aws_iam_policy" "ecs_worker_app" {
+  name        = "${var.project_name}-ecs-worker-app-policy"
+  description = "Least-privilege access for the ECS worker to process tasks."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "ConsumeTasksFromSQS"
+        Effect = "Allow"
+
+        Action = [
+          "sqs:GetQueueUrl",
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage"
+        ]
+
+        Resource = aws_sqs_queue.tasks.arn
+      },
+      {
+        Sid      = "UpdateTaskStatus"
+        Effect   = "Allow"
+        Action   = "dynamodb:UpdateItem"
+        Resource = aws_dynamodb_table.tasks.arn
+      },
+      {
+        Sid    = "WriteXRayTraces"
+        Effect = "Allow"
+
+        Action = [
+          "xray:PutTraceSegments",
+          "xray:PutTelemetryRecords"
+        ]
+
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-ecs-worker-app-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_worker_app" {
+  role       = aws_iam_role.ecs_worker_task.name
+  policy_arn = aws_iam_policy.ecs_worker_app.arn
+}
+
+# ---------------------------------------------------------
 # API Gateway CloudWatch Logs Role
 # ---------------------------------------------------------
 
