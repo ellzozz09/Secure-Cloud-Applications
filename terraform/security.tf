@@ -153,6 +153,61 @@ resource "aws_iam_role_policy_attachment" "lambda_xray" {
   policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
 }
 
+
+# ---------------------------------------------------------
+# Lambda API Application Permissions
+# ---------------------------------------------------------
+
+resource "aws_iam_policy" "lambda_app" {
+  name        = "${var.project_name}-lambda-app-policy"
+  description = "Least-privilege access to the tasks DynamoDB table and SQS queue."
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid    = "DynamoDBItemOperations"
+        Effect = "Allow"
+
+        Action = [
+          "dynamodb:PutItem",
+          "dynamodb:GetItem",
+          "dynamodb:UpdateItem"
+        ]
+
+        Resource = "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-tasks-table"
+      },
+      {
+        Sid    = "DynamoDBQuery"
+        Effect = "Allow"
+        Action = "dynamodb:Query"
+
+        Resource = [
+          "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-tasks-table",
+          "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-tasks-table/index/UserSubIndex"
+        ]
+      },
+      {
+        Sid      = "PublishTasksToSQS"
+        Effect   = "Allow"
+        Action   = "sqs:SendMessage"
+        Resource = "arn:aws:sqs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:${var.project_name}-tasks-queue"
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-lambda-app-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_app" {
+  role       = aws_iam_role.lambda_api.name
+  policy_arn = aws_iam_policy.lambda_app.arn
+}
+
+
 # ---------------------------------------------------------
 # ECS Task Execution Role
 # ---------------------------------------------------------
