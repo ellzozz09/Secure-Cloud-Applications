@@ -114,10 +114,15 @@ resource "aws_iam_policy" "github_app_deploy" {
         Resource = var.github_deploy_lambda_function_arn
       },
       {
-        Sid      = "DescribeConfiguredEcsServiceAndCluster"
+        Sid      = "DescribeConfiguredEcsService"
         Effect   = "Allow"
         Action   = ["ecs:DescribeServices"]
-        Resource = [var.github_deploy_ecs_service_arn, var.github_deploy_ecs_cluster_arn]
+        Resource = var.github_deploy_ecs_service_arn
+        Condition = {
+          ArnEquals = {
+            "ecs:cluster" = var.github_deploy_ecs_cluster_arn
+          }
+        }
       },
       {
         Sid    = "UpdateConfiguredEcsService"
@@ -127,11 +132,17 @@ resource "aws_iam_policy" "github_app_deploy" {
           var.github_deploy_ecs_service_arn
         ]
       },
+      # ECS does not support resource-level scoping for DescribeTaskDefinition.
+      {
+        Sid      = "DescribeTaskDefinitions"
+        Effect   = "Allow"
+        Action   = ["ecs:DescribeTaskDefinition"]
+        Resource = "*"
+      },
       {
         Sid    = "RegisterOnlyConfiguredTaskFamily"
         Effect = "Allow"
         Action = [
-          "ecs:DescribeTaskDefinition",
           "ecs:RegisterTaskDefinition"
         ]
         Resource = "${var.github_deploy_ecs_task_definition_family_arn}:*"
