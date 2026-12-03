@@ -177,6 +177,63 @@ class TestWorker(unittest.TestCase):
         mock_subsegment.assert_called_once_with("message_processing")
         mock_segment.return_value.__exit__.assert_called_once()
         mock_subsegment.return_value.__exit__.assert_called_once()
+    def test_successful_task_lifecycle(self):
+        message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "1"
+            },
+            "Body": '{"task_id": "123"}'
+        }
+
+        self.worker.parse_message = MagicMock(
+            return_value={"task_id": "123"}
+        )
+
+        self.worker.start_task = MagicMock()
+        self.worker.process_task = MagicMock()
+        self.worker.complete_task = MagicMock()
+        self.worker.delete_message = MagicMock()
+
+        self.worker.process_message(message)
+
+        self.worker.start_task.assert_called_once_with("123")
+        self.worker.process_task.assert_called_once_with(
+            {"task_id": "123"}
+        )
+        self.worker.complete_task.assert_called_once_with("123")
+        self.worker.delete_message.assert_called_once_with(message)
+
+    def test_update_task_status(self):
+        self.worker.table.update_item = MagicMock()
+
+        self.worker.update_task_status("123", "PROCESSING")
+
+        self.worker.table.update_item.assert_called_once_with(
+            Key={"task_id": "123"},
+            UpdateExpression="SET #status = :status",
+            ExpressionAttributeNames={
+                "#status": "status"
+            },
+            ExpressionAttributeValues={
+                ":status": "PROCESSING"
+            },
+            ConditionExpression="attribute_exists(task_id)"
+        )
+    def test_task_status_transitions(self):
+        self.worker.update_task_status = MagicMock()
+
+        self.worker.start_task("123")
+        self.worker.complete_task("123")
+        self.worker.fail_task("123", "Processing error")
+
+        self.assertEqual(
+            self.worker.update_task_status.call_args_list,
+            [
+                unittest.mock.call("123", "PROCESSING"),
+                unittest.mock.call("123", "COMPLETED"),
+                unittest.mock.call("123", "FAILED")
+            ]
+        )
 
 if __name__ == "__main__":
     unittest.main()
