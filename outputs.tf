@@ -13,3 +13,5 @@ output "cognito_hosted_ui_url" {
   description = "Base URL of the Cognito Hosted UI (OAuth/OIDC demo)"
   value       = "https://${aws_cognito_user_pool_domain.main.domain}.auth.us-east-1.amazoncognito.com"
 }
+
+
