@@ -1,7 +1,18 @@
 import unittest
+import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch, MagicMock
 
 from src.worker.worker import Worker
+
+VALID_TASK = {
+    "task_id": str(uuid.uuid4()),
+    "user_sub": str(uuid.uuid4()),
+    "title": "Test task",
+    "created_at": datetime.now(timezone.utc).isoformat(
+        timespec="milliseconds"
+    ),
+}
 
 class TestWorker(unittest.TestCase):
 
@@ -11,38 +22,67 @@ class TestWorker(unittest.TestCase):
         self.worker = Worker()
 
     def test_validate_task_success(self):
-        task = {"task_id": "123"}
+        task = VALID_TASK.copy()
+        self.assertTrue(self.worker.validate_task(task))
 
-        result = self.worker.validate_task(task)
-
-        self.assertTrue(result)
-
-    def test_validate_task_missing_id(self):
-        task = {"name": "test"}
-
+    def test_validate_task_missing_field(self):
+        task = VALID_TASK.copy()
+        del task["user_sub"]
         with self.assertRaises(ValueError):
             self.worker.validate_task(task)
 
-    def test_validate_task_empty_id(self):
-        task = {"task_id": ""}
-
+    def test_validate_task_invalid_task_id(self):
+        task = VALID_TASK.copy()
+        task["task_id"] = "123"
         with self.assertRaises(ValueError):
             self.worker.validate_task(task)
-    def test_validate_task_id_must_be_string(self):
-        task = {"task_id": 123}
 
+    def test_validate_task_invalid_user_sub(self):
+        task = VALID_TASK.copy()
+        task["user_sub"] = "invalid-uuid"
         with self.assertRaises(ValueError):
             self.worker.validate_task(task)
-    def test_validate_task_id_whitespace_only(self):
-        task = {"task_id": "   "}
 
+    def test_validate_task_invalid_title(self):
+        task = VALID_TASK.copy()
+        task["title"] = "Invalid <title>"
         with self.assertRaises(ValueError):
             self.worker.validate_task(task)
+
+    def test_validate_task_empty_title(self):
+        task = VALID_TASK.copy()
+        task["title"] = "   "
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+
+    def test_validate_task_title_too_long(self):
+        task = VALID_TASK.copy()
+        task["title"] = "A" * 101
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+
+    def test_validate_task_rejects_extra_fields(self):
+        task = VALID_TASK.copy()
+        task["unexpected"] = "value"
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+
+    def test_validate_task_invalid_created_at(self):
+        task = VALID_TASK.copy()
+        task["created_at"] = "not-a-date"
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+
+    def test_validate_task_rejects_non_utc_datetime(self):
+        task = VALID_TASK.copy()
+        task["created_at"] = "2026-12-05T10:00:00+02:00"
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+
     def test_validate_task_rejects_non_object(self):
-        task = ["task1", "task2"]
-
         with self.assertRaises(ValueError):
-            self.worker.validate_task(task)
+            self.worker.validate_task(["task1", "task2"])
+
     def test_get_receive_count(self):
         message = {
             "Attributes": {
