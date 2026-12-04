@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: DEPI Background Task Manager API
+  version: 1.0.0
+  description: >
+    REST API for the Cloud-Native Background Task Manager (DEPI Project 5, Team 3).
+    Every route needs a Cognito ID token in the Authorization header
+    (send the raw token, without the word "Bearer").
+    Standard users see only their own tasks. Admin-auditors can also read
+    tasks of the SAME department (ABAC).
+servers:
+  - url: https://REPLACE_WITH_API_ID.execute-api.us-east-1.amazonaws.com/dev
+    description: Replace with the value of `terraform output -raw api_invoke_url`
+security:
+  - CognitoIdToken: []
+paths:
+  /tasks:
+    post:
+      operationId: createTask
+      summary: Create a task (saved as PENDING, then queued in SQS for the worker)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreate"
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    get:
+      operationId: listTasks
+      summary: List my tasks (newest first, maximum 50)
+      description: >
+        Admin-auditors may add `user_sub` to list the tasks of another user.
+        Only tasks of the auditor's own department are returned.
+        Standard users who use `user_sub` for someone else get 403.
+      parameters:
+        - name: user_sub
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /tasks/{taskId}:
+    get:
+      operationId: getTask
+      summary: Read one task (owner, or admin-auditor of the same department)
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+components:
+  securitySchemes:
+    CognitoIdToken:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: Cognito ID token (raw JWT, no "Bearer " prefix).
+  schemas:
+    TaskCreate:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[A-Za-z0-9 .,_:()!?#-]+$"
+          example: Backup the monthly report
+        description:
+          type: string
+          maxLength: 500
+          pattern: "^[A-Za-z0-9 .,_:()!?#-]*$"
+          example: Run the backup and check the result
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
+    Task:
+      type: object
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        user_sub:
+          type: string
+          format: uuid
+          description: Owner. Taken from the verified token, never from the request body.
+        department:
+          type: string
+          description: Taken from the token claim custom:department.
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [low, medium, high]
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, COMPLETED, FAILED]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TaskResponse:
+      type: object
+      properties:
+        task:
+          $ref: "#/components/schemas/Task"
+    TaskList:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Task"
+        count:
+          type: integer
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        request_id:
+          type: string
+    SqsJobMessage:
+      description: >
+        JSON body that the API sends to the SQS queue depi-dev-tasks-queue.
+        Member 4 (worker) reads exactly these fields. This is not an HTTP
+        payload; it is listed here so the whole team shares one contract.
+      type: object
+      required: [task_id, user_sub, title, created_at]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        user_sub:
+          type: string
+          format: uuid
+        title:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+  responses:
+    BadRequest:
+      description: Invalid input (wrong type, bad characters, unknown field, too long)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing, expired or tampered token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Valid token, but not allowed (wrong role, other user's task, or blocked by WAF)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Rate limit reached
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServerError:
+      description: Unexpected error (details are only in CloudWatch Logs)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
