@@ -28,7 +28,21 @@ class TestWorker(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.worker.validate_task(task)
+    def test_validate_task_id_must_be_string(self):
+        task = {"task_id": 123}
 
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+    def test_validate_task_id_whitespace_only(self):
+        task = {"task_id": "   "}
+
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
+    def test_validate_task_rejects_non_object(self):
+        task = ["task1", "task2"]
+
+        with self.assertRaises(ValueError):
+            self.worker.validate_task(task)
     def test_get_receive_count(self):
         message = {
             "Attributes": {
@@ -39,7 +53,21 @@ class TestWorker(unittest.TestCase):
         result = self.worker.get_receive_count(message)
 
         self.assertEqual(result, 2)
+    def test_get_receive_count_defaults_to_one(self):
+        message = {}
 
+        result = self.worker.get_receive_count(message)
+
+        self.assertEqual(result, 1)
+    def test_get_receive_count_rejects_invalid_value(self):
+        message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "invalid"
+            }
+        }
+
+        with self.assertRaises(ValueError):
+            self.worker.get_receive_count(message)
     def test_invalid_json_message_not_deleted(self):
         message = {
             "Attributes": {
@@ -202,10 +230,60 @@ class TestWorker(unittest.TestCase):
         )
         self.worker.complete_task.assert_called_once_with("123")
         self.worker.delete_message.assert_called_once_with(message)
+        def test_message_not_deleted_when_delete_fails(self):
+            message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "1"
+            },
+            "Body": '{"task_id": "123"}'
+        }
 
+        self.worker.parse_message = MagicMock(
+            return_value={"task_id": "123"}
+        )
+
+        self.worker.start_task = MagicMock()
+        self.worker.process_task = MagicMock()
+        self.worker.complete_task = MagicMock()
+
+        self.worker.delete_message = MagicMock(
+            side_effect=RuntimeError("SQS delete failed")
+        )
+
+        self.worker.fail_task = MagicMock()
+
+        with self.assertRaises(RuntimeError):
+            self.worker.process_message(message)
+
+        self.worker.complete_task.assert_called_once_with("123")
+        self.worker.delete_message.assert_called_once_with(message)
+        self.worker.fail_task.assert_not_called()
+    def test_task_not_processed_when_start_fails(self):
+        message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "1"
+            },
+            "Body": '{"task_id": "123"}'
+        }
+
+        self.worker.parse_message = MagicMock(
+            return_value={"task_id": "123"}
+        )
+
+        self.worker.start_task = MagicMock(
+            side_effect=RuntimeError("DynamoDB update failed")
+        )
+
+        self.worker.process_task = MagicMock()
+        self.worker.delete_message = MagicMock()
+
+        with self.assertRaises(RuntimeError):
+            self.worker.process_message(message)
+
+        self.worker.process_task.assert_not_called()
+        self.worker.delete_message.assert_not_called()
     def test_update_task_status(self):
         self.worker.table.update_item = MagicMock()
-
         self.worker.update_task_status("123", "PROCESSING")
 
         self.worker.table.update_item.assert_called_once_with(
@@ -219,6 +297,16 @@ class TestWorker(unittest.TestCase):
             },
             ConditionExpression="attribute_exists(task_id)"
         )
+    def test_update_task_status_propagates_dynamodb_error(self):
+        self.worker.table.update_item = MagicMock(
+            side_effect=RuntimeError("DynamoDB unavailable")
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "DynamoDB unavailable"
+        ):
+            self.worker.update_task_status("123", "PROCESSING")
     def test_task_status_transitions(self):
         self.worker.update_task_status = MagicMock()
 
