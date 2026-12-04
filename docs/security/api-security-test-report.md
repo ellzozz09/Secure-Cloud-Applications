@@ -1,5 +1,7 @@
 # API Security Test Report (Deliverable #7)
 
+> **Status: TEST PLAN / TEMPLATE.** The result fields are empty on purpose. They will be filled after the API is deployed and the tests are executed.
+
 ## 1. Purpose
 
 Show that the Tasks API blocks missing tokens, wrong roles, cross-user access, injection payloads and request floods.

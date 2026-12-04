@@ -152,3 +152,20 @@ Within 3 days write: what happened, what worked, what did not, and what we chang
 | Time (UTC) | What we saw | What we did | Who | Result |
 |---|---|---|---|---|
 |  |  |  |  |  |
+
+## 9. Emergency changes outside Terraform: approval and reconciliation
+
+Containment sometimes needs a manual change in AWS (for example an IAM deny policy, a WAF IP block, or the Lambda kill switch). These changes are temporary and must be controlled.
+
+### Approval
+- The Incident lead (Member 1) must approve every manual change BEFORE it is made. Approval can be a chat message.
+- Only Member 1, or a person he names in the incident log, runs the change.
+- Write in the incident log: time (UTC), who approved, who ran it, the exact command, and the reason.
+- Make only the smallest change that stops the attack. Never run `terraform apply` during the incident.
+
+### Reconciliation (within 24 hours after the incident)
+1. List every manual change from the incident log.
+2. Run `terraform plan` in the `terraform/` folder. Manual changes can show as differences (drift).
+3. For each change choose one: (a) remove the temporary change (`aws iam delete-role-policy`, `aws lambda delete-function-concurrency`), or (b) keep it permanently by writing it in Terraform through a pull request.
+4. Member 1 reviews the plan and is the only one who runs `terraform apply`.
+5. Close the incident only when `terraform plan` shows no unexpected changes. Record the result in the incident log.
