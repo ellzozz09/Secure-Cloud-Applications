@@ -109,21 +109,21 @@ class TestWorker(unittest.TestCase):
                 },
                 "Body": '{"task_id": "123"}'
             }
-    
+
             self.worker.parse_message = MagicMock(
                 return_value={"task_id": "123"}
             )
-    
+
             self.worker.process_task = MagicMock(
                 side_effect=RuntimeError("Processing failed")
             )
-    
+
             self.worker.delete_message = MagicMock()
             self.worker.fail_task = MagicMock()
-    
+
             with self.assertRaises(RuntimeError):
                 self.worker.process_message(message)
-    
+
             self.worker.delete_message.assert_not_called()
             self.worker.fail_task.assert_not_called()
     def test_task_not_failed_before_third_attempt(self):
@@ -230,8 +230,8 @@ class TestWorker(unittest.TestCase):
         )
         self.worker.complete_task.assert_called_once_with("123")
         self.worker.delete_message.assert_called_once_with(message)
-        def test_message_not_deleted_when_delete_fails(self):
-            message = {
+    def test_message_not_deleted_when_delete_fails(self):
+        message = {
             "Attributes": {
                 "ApproximateReceiveCount": "1"
             },
@@ -258,6 +258,33 @@ class TestWorker(unittest.TestCase):
         self.worker.complete_task.assert_called_once_with("123")
         self.worker.delete_message.assert_called_once_with(message)
         self.worker.fail_task.assert_not_called()
+
+    def test_task_not_marked_failed_when_delete_fails_after_completion(self):
+        message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "3"
+            },
+            "Body": '{"task_id": "123"}'
+        }
+
+        self.worker.parse_message = MagicMock(
+            return_value={"task_id": "123"}
+        )
+        self.worker.start_task = MagicMock()
+        self.worker.process_task = MagicMock()
+        self.worker.complete_task = MagicMock()
+        self.worker.delete_message = MagicMock(
+            side_effect=RuntimeError("SQS delete failed")
+        )
+        self.worker.fail_task = MagicMock()
+
+        with self.assertRaises(RuntimeError):
+            self.worker.process_message(message)
+
+        self.worker.complete_task.assert_called_once_with("123")
+        self.worker.delete_message.assert_called_once_with(message)
+        self.worker.fail_task.assert_not_called()
+
     def test_task_not_processed_when_start_fails(self):
         message = {
             "Attributes": {
@@ -325,4 +352,4 @@ class TestWorker(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-    
+

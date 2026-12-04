@@ -126,6 +126,7 @@ class Worker:
     def process_message(self, message):
         receive_count = self.get_receive_count(message)
         task = None
+        task_completed = False
 
         with xray_recorder.in_segment("process_sqs_message"):
             with xray_recorder.in_subsegment("message_processing") as subsegment:
@@ -138,13 +139,14 @@ class Worker:
                     self.start_task(task["task_id"])
                     self.process_task(task)
                     self.complete_task(task["task_id"])
+                    task_completed = True
 
                     self.delete_message(message)
 
                 except Exception as error:
                     subsegment.put_annotation("error", True)
 
-                    if task is not None and receive_count >= 3:
+                    if task is not None and receive_count >= 3 and not task_completed:
                         try:
                             self.fail_task(task["task_id"], error)
                         except Exception as status_error:
