@@ -199,7 +199,8 @@ class Worker:
                     subsegment.put_annotation("receive_count", receive_count)
 
                     self.start_task(task["task_id"])
-                    self.process_task(task)
+                    if not self.process_task(task):
+                        raise RuntimeError("Task processing returned False")
                     self.complete_task(task["task_id"])
                     task_completed = True
 

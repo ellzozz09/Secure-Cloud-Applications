@@ -236,7 +236,7 @@ class TestWorker(unittest.TestCase):
         self.worker.parse_message = MagicMock(
             return_value={"task_id": "123"}
         )
-        self.worker.process_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=True)
         self.worker.start_task = MagicMock()
         self.worker.complete_task = MagicMock()
         self.worker.delete_message = MagicMock()
@@ -260,7 +260,7 @@ class TestWorker(unittest.TestCase):
         )
 
         self.worker.start_task = MagicMock()
-        self.worker.process_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=True)
         self.worker.complete_task = MagicMock()
         self.worker.delete_message = MagicMock()
 
@@ -272,6 +272,31 @@ class TestWorker(unittest.TestCase):
         )
         self.worker.complete_task.assert_called_once_with("123")
         self.worker.delete_message.assert_called_once_with(message)
+
+
+    def test_task_not_completed_when_processing_returns_false(self):
+        message = {
+            "Attributes": {
+                "ApproximateReceiveCount": "1"
+            },
+            "Body": '{"task_id": "123"}'
+        }
+
+        self.worker.parse_message = MagicMock(
+            return_value={"task_id": "123"}
+        )
+        self.worker.start_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=False)
+        self.worker.complete_task = MagicMock()
+        self.worker.delete_message = MagicMock()
+
+        with self.assertRaises(RuntimeError):
+            self.worker.process_message(message)
+
+        self.worker.complete_task.assert_not_called()
+        self.worker.delete_message.assert_not_called()
+
+
     def test_message_not_deleted_when_delete_fails(self):
         message = {
             "Attributes": {
@@ -285,7 +310,7 @@ class TestWorker(unittest.TestCase):
         )
 
         self.worker.start_task = MagicMock()
-        self.worker.process_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=True)
         self.worker.complete_task = MagicMock()
 
         self.worker.delete_message = MagicMock(
@@ -313,7 +338,7 @@ class TestWorker(unittest.TestCase):
             return_value={"task_id": "123"}
         )
         self.worker.start_task = MagicMock()
-        self.worker.process_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=True)
         self.worker.complete_task = MagicMock()
         self.worker.delete_message = MagicMock(
             side_effect=RuntimeError("SQS delete failed")
@@ -343,7 +368,7 @@ class TestWorker(unittest.TestCase):
             side_effect=RuntimeError("DynamoDB update failed")
         )
 
-        self.worker.process_task = MagicMock()
+        self.worker.process_task = MagicMock(return_value=True)
         self.worker.delete_message = MagicMock()
 
         with self.assertRaises(RuntimeError):
