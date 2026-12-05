@@ -28,19 +28,19 @@ committed to the repository.
 
 The job uses Python 3.12.
 
-- **Bandit** scans `src/` when Python source files are present.
+- **Bandit** scans `src/` and `scripts/`.
 - **pip-audit** audits each `requirements*.txt` file found in the repository.
 - The tools are version-pinned. If source or requirements files are absent,
   the job fails instead of passing an empty scan.
 
 ### Python unit tests
 
-The job uses Python 3.12, installs discovered requirements files and `pytest`,
-then runs `pytest -q` when Python test files are present under `tests/`.
-If no test files are present, the job fails. The tests include
+The job uses Python 3.12, builds the Lambda package, installs the discovered
+requirements files and `pytest`, then runs `python -m pytest -q`.
+If no test files are present under `tests/`, the job fails. The tests include
 `tests/security/test_pipeline_policy.py`, which checks SHA pinning, no
 `terraform apply`/`destroy`, no static AWS keys, and read-only default
-permissions.
+permissions at workflow and job level.
 The test process removes AWS profile and credential variables, redirects AWS
 configuration and shared-credentials files to `/dev/null`, and disables EC2
 instance metadata. The test job does not configure AWS credentials; tests
@@ -104,16 +104,10 @@ The following are separate M5 deliverables and are not implemented by
   `main`; the workflow job must declare `environment: m5-deploy`. Do not enable
   the role or run deployment until the prerequisites, permissions, AWS impact,
   and cost are reviewed.
-- The deployment reference uses the planned `src/worker/Dockerfile` path with
-  repository-root build context. The M4 snapshot inspected at commit `64c320f`
-  instead has a root-level Dockerfile; confirm the final integrated path before
-  restoring any deployment workflow.
-
-- **DAST:** no DAST workflow or scan evidence exists. The OpenAPI spec is on the
-  unmerged `feat/m3-lambda-api` branch, and no deployed test API or test-auth
-  configuration has been verified. Authenticated
-  OWASP ZAP testing requires an OpenAPI spec, an authorized test target, and
-  Cognito test-auth configuration.
+- The deployment reference builds the repository-root `Dockerfile`.
+- **DAST:** no DAST workflow or scan evidence exists. The OpenAPI spec is at
+  `src/api/openapi.yaml`, but there is no deployed test API. Authenticated OWASP
+  ZAP testing also needs an authorized target and Cognito test-auth configuration.
 - Redacted, reviewed scan reports under `docs/security/scan-reports/`.
 
 The pull-request template is at `.github/pull_request_template.md`.

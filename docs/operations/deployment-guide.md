@@ -1,7 +1,11 @@
 # Deployment and troubleshooting
 
-Deployment creates billable resources. Only M1 runs `apply`, after team approval.
-This procedure has not been executed.
+**Future procedure. The deployment and teardown commands below are not authorized
+during this sprint. The project stays undeployed.** Do not run `terraform apply`,
+push images, change AWS services or run `terraform destroy`.
+
+If the team later approves deployment, it creates billable resources and only M1
+runs `apply`. This procedure has never been executed.
 
 ## Before you start
 - All CI checks pass on `main`.

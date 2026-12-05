@@ -20,14 +20,16 @@ See `../architecture/microservice-architecture.md`.
 
 ## Testing evidence
 - Worker unit tests: 12 passed locally (Python 3.14, 4 December 2026).
-- Pipeline policy and API contract tests: 14 passed locally.
-- API unit tests, scanners and Terraform checks: take results from the CI run of this branch.
+- CI on PR #21: the review reports all five jobs passing (before the review corrections).
 - Live API security tests and DAST: not run; the application is not deployed.
+
+## Current limitations
+The worker does not process tasks yet: `process_task()` in `src/worker/worker.py`
+raises `NotImplementedError`. An implementation is on M4's unmerged branch.
 
 ## Residual risks
 Public-subnet worker tasks; no secret rotation; no Terraform plan in CI; no IaC or
-container vulnerability scan in CI; worker tracing not delivered; processing logic is
-minimal (it logs the task and marks it completed).
+container vulnerability scan in CI; worker tracing not delivered.
 
 ## Compliance
 Controls are mapped in `../compliance/compliance-control-matrix.md`. This is an
