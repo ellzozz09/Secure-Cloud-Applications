@@ -50,12 +50,12 @@ jobs:
         shell: bash
         run: |
           if [[ -z "$(find src -type f -name '*.py' -print -quit 2>/dev/null)" ]]; then
-            echo "::notice::No Python source under src/ yet; Bandit skipped."
-            exit 0
+            echo "::error::No Python source found under src/. Refusing to pass an empty scan."
+            exit 1
           fi
 
-          python -m pip install --disable-pip-version-check bandit
-          bandit -r src
+          python -m pip install --disable-pip-version-check bandit==1.9.4
+          bandit -r src scripts
 
       - name: Audit Python requirements with pip-audit
         shell: bash
@@ -71,11 +71,11 @@ jobs:
           )
 
           if ((${#requirement_files[@]} == 0)); then
-            echo "::notice::No requirements*.txt files found; pip-audit skipped."
-            exit 0
+            echo "::error::No requirements*.txt files found. Refusing to pass an empty audit."
+            exit 1
           fi
 
-          python -m pip install --disable-pip-version-check pip-audit
+          python -m pip install --disable-pip-version-check pip-audit==2.10.1
 
           for requirements_file in "${requirement_files[@]}"; do
             echo "Auditing ${requirements_file}"
@@ -97,6 +97,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Build the Lambda package
+        run: python scripts/package_lambda.py
+
       - name: Install dependencies and run tests
         shell: bash
         run: |
@@ -108,8 +111,8 @@ jobs:
           )
 
           if ((${#test_files[@]} == 0)); then
-            echo "::notice::No Python test files found under tests/; pytest skipped."
-            exit 0
+            echo "::error::No Python test files found under tests/."
+            exit 1
           fi
 
           mapfile -d '' -t requirement_files < <(
@@ -127,7 +130,7 @@ jobs:
             python -m pip install --disable-pip-version-check -r "${requirements_file}"
           done
 
-          python -m pip install --disable-pip-version-check pytest
+          python -m pip install --disable-pip-version-check pytest==9.2.0 pyyaml==6.0.3
           env \
             -u AWS_PROFILE \
             -u AWS_DEFAULT_PROFILE \
@@ -156,6 +159,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Reject Terraform files outside terraform/
+        working-directory: .
+        shell: bash
+        run: |
+          stray="$(git ls-files '*.tf' | grep -v '^terraform/' || true)"
+          if [[ -n "$stray" ]]; then
+            echo "::error::These .tf files would never be validated or applied:"
+            echo "$stray"
+            exit 1
+          fi
+
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
@@ -170,3 +184,29 @@ jobs:
 
       - name: Validate configuration
         run: terraform validate
+
+  container-hardening:
+    name: Worker image build and hardening
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build worker image
+        run: docker build --tag depi-worker:ci .
+
+      - name: Require non-root UID 10001
+        shell: bash
+        run: |
+          uid="$(docker run --rm --entrypoint id depi-worker:ci -u)"
+          [[ "$uid" == "10001" ]] || { echo "::error::Image runs as UID $uid"; exit 1; }
+
+      - name: Import worker with read-only rootfs and no capabilities
+        run: >-
+          docker run --rm --read-only --tmpfs /tmp --cap-drop=ALL
+          --security-opt no-new-privileges --network none
+          --entrypoint python depi-worker:ci
+          -c "from src.worker.worker import Worker"
