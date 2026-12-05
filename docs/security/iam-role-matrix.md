@@ -3,7 +3,7 @@
 **Project:** Secure Cloud Applications, DevOps & Compliance by Design
 **Team:** DEPI Team 3
 **Region:** us-east-1
-**Status:** Initial design — pending resource integration and validation
+**Status:** Implementation in progress — Terraform policies implemented; validation status tracked per role. No AWS deployment performed.
 
 ## 1. Purpose
 
@@ -73,7 +73,7 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 - Runtime DynamoDB permissions.
 - Runtime SQS permissions.
 
-**Status:** Role implemented. Resource-specific permissions pending ECR repository and Secrets Manager definitions.
+**Status:** Role and least-privilege policy implemented in terraform/security.tf. ECR pull, CloudWatch Logs write, and worker Secrets Manager read permissions are scoped to their respective resources. IAM Policy Simulator validation passed 11/11 checks. No live AWS deployment or runtime verification performed.
 
 ### 3.4 ECS Worker Task Role
 
@@ -95,7 +95,7 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 - `dynamodb:PutItem`.
 - `sqs:ChangeMessageVisibility`.
 
-**Status:** Role implemented. Application permissions pending resource definitions and Terraform policy integration.
+**Status:** Role and application permissions implemented in terraform/security.tf. Permissions are scoped to the tasks queue and DynamoDB table. X-Ray write permissions are included. Worker IAM simulation and end-to-end integration validation pending. No live AWS deployment performed.
 
 ### 3.5 API Gateway Logging Role
 
@@ -125,9 +125,9 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 | ECS worker task role | Implemented |
 | API Gateway logging role | Implemented |
 | Lambda DynamoDB/SQS permissions | Implemented in Terraform; resource integration and validation pending |
-| ECS execution ECR/Secrets permissions | Pending |
-| ECS worker SQS/DynamoDB/X-Ray permissions | Pending |
-| IAM Policy Simulator testing | Pending |
+| ECS execution ECR/Secrets permissions | Implemented and simulated (11/11) |
+| ECS worker SQS/DynamoDB/X-Ray permissions | Implemented in Terraform; simulator pending |
+| IAM Policy Simulator testing | Lambda 10/10; ECS execution 11/11; ECS worker pending |
 
 ## 5. Security Principles
 

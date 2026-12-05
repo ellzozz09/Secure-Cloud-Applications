@@ -68,7 +68,9 @@ class TestWorker(unittest.TestCase):
             Worker()
 
     @patch.dict("os.environ", {"MAX_BATCH_SIZE": "5", "POLL_WAIT_SECOND": "10"})
-    def test_valid_worker_settings(self):
+    @patch("src.worker.worker.boto3.resource")
+    @patch("src.worker.worker.boto3.client")
+    def test_valid_worker_settings(self, mock_client, mock_resource):
         worker = Worker()
 
         self.assertEqual(worker.max_batch_size, 5)
