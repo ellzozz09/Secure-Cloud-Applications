@@ -2,6 +2,9 @@ import os
 import json
 import boto3
 import logging
+import re
+import uuid
+from datetime import datetime, timedelta
 
 from aws_xray_sdk.core import xray_recorder, patch_all
 # Enable AWS X-Ray instrumentation
@@ -9,6 +12,16 @@ patch_all()
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+REQUIRED_TASK_FIELDS = {
+    "task_id",
+    "user_sub",
+    "title",
+    "created_at",
+}
+
+SAFE_TEXT = re.compile(r"[A-Za-z0-9 .,_:()!?#-]+")
+
 
 
 class Worker:
@@ -34,17 +47,62 @@ class Worker:
         if not isinstance(task, dict):
             raise ValueError("Task must be a JSON object")
 
-        required_fields = ["task_id"]
+        if set(task.keys()) != REQUIRED_TASK_FIELDS:
+            raise ValueError("Task must contain exactly the required fields")
 
-        for field in required_fields:
-            if field not in task:
-                raise ValueError(f"Missing required field: {field}")
+        # Validate UUID fields
+        for field in ("task_id", "user_sub"):
+            value = task[field]
 
-        if not isinstance(task["task_id"], str) or not task["task_id"].strip():
-            raise ValueError("task_id must be a non-empty string")
+            if not isinstance(value, str):
+                raise ValueError(f"{field} must be a string")
+
+            try:
+                parsed = uuid.UUID(value)
+            except (ValueError, AttributeError, TypeError):
+                raise ValueError(f"{field} must be a valid UUID") from None
+
+            if str(parsed) != value.lower():
+                raise ValueError(f"{field} must be a valid UUID")
+
+        # Validate title
+        title = task["title"]
+
+        if not isinstance(title, str):
+            raise ValueError("title must be a string")
+
+        if not title or title != title.strip():
+            raise ValueError("title is required and must be trimmed")
+
+        if len(title) > 100:
+            raise ValueError("title is too long")
+
+        if not SAFE_TEXT.fullmatch(title):
+            raise ValueError("title contains characters that are not allowed")
+
+        # Validate created_at
+        created_at = task["created_at"]
+
+        if not isinstance(created_at, str):
+            raise ValueError("created_at must be a string")
+
+        try:
+            date_value = created_at
+            if date_value.endswith("Z"):
+                date_value = date_value[:-1] + "+00:00"
+
+            parsed_date = datetime.fromisoformat(date_value)
+        except ValueError:
+            raise ValueError("created_at must be valid ISO 8601") from None
+
+        if (
+            parsed_date.tzinfo is None
+            or parsed_date.utcoffset() != timedelta(0)
+        ):
+            raise ValueError("created_at must use UTC timezone")
 
         return True
-    
+
     def get_queue_url(self):
         response = self.sqs.get_queue_url(
             QueueName=self.queue_name
@@ -119,13 +177,18 @@ class Worker:
         logger.error(f"Task {task_id} failed: {error}")
 
     def process_task(self, task):
-        raise NotImplementedError(
-            "Task execution is not implemented yet"
-    )
+        """Process a validated task within the worker pipeline."""
+        logger.info(
+            "Processing task %s: %s",
+            task["task_id"],
+            task["title"]
+        )
+        return True
 
     def process_message(self, message):
         receive_count = self.get_receive_count(message)
         task = None
+        task_completed = False
 
         with xray_recorder.in_segment("process_sqs_message"):
             with xray_recorder.in_subsegment("message_processing") as subsegment:
@@ -136,15 +199,17 @@ class Worker:
                     subsegment.put_annotation("receive_count", receive_count)
 
                     self.start_task(task["task_id"])
-                    self.process_task(task)
+                    if not self.process_task(task):
+                        raise RuntimeError("Task processing returned False")
                     self.complete_task(task["task_id"])
+                    task_completed = True
 
                     self.delete_message(message)
 
                 except Exception as error:
                     subsegment.put_annotation("error", True)
 
-                    if task is not None and receive_count >= 3:
+                    if task is not None and receive_count >= 3 and not task_completed:
                         try:
                             self.fail_task(task["task_id"], error)
                         except Exception as status_error:
