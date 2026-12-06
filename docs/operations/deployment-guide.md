@@ -20,6 +20,8 @@ This procedure has never been executed.
 4. Build and push the image (tag must be new, tags are immutable):
    `docker build -t "$(terraform -chdir=terraform output -raw ecr_repository_url):bootstrap" .`
    then log in to ECR and `docker push` that tag.
+   ECR tags are immutable: each later push needs a new tag (the commit SHA, as the
+   disabled deployment workflow does). A tag such as `dev` can only be pushed once.
 5. Check the ECR scan; stop on High or Critical findings.
 6. `aws ecs update-service --cluster depi-dev-cluster --service depi-dev-worker --desired-count 1`
 7. Create test users `usera`, `userb`, `auditor1` in Cognito (groups and departments are listed in `tests/api_security`).

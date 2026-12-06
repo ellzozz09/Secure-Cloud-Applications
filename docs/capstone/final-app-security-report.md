@@ -20,7 +20,7 @@ See `../architecture/microservice-architecture.md`.
 
 ## Testing evidence
 - Worker unit tests: 12 passed locally (Python 3.14, 4 December 2026).
-- CI: GitHub Actions run `47691831282` on commit `3dcdeef`, 5/5 jobs passed. This is automated validation (static
+- CI: GitHub Actions run `47692707673` on commit `3616658`, 5/5 jobs passed. This is automated validation (static
   checks, unit tests, Terraform format/validate, image build). It is not deployment
   or runtime validation.
 - **Pending, not performed:** Terraform deployment, live API testing, live AWS Config
