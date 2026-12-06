@@ -15,7 +15,7 @@ This is the **design**. It is not deployed or verified yet; see `project-status.
 ### Terraform
 - **What / why:** infrastructure as code, so changes are reviewed and repeatable.
 - **Here:** `terraform/` defines VPC, DynamoDB, SQS, secret, backup, WAF, IAM, AWS Config. State is in S3 with a lock file.
-- **Your job:** keep `fmt` and `validate` green; CI never applies (only M1 does).
+- **Your job:** keep `fmt` and `validate` green; CI never applies. No member is authorized to deploy during this sprint.
 - **Verify:** `terraform fmt -check -recursive; terraform init -backend=false; terraform validate`
 - **Common errors:** reference to an undeclared resource; `.tf` file in the wrong folder (silently ignored).
 - بالمصري: Terraform بيقرا فولدر واحد بس، فأي ملف بره `terraform/` كأنه مش موجود.
@@ -61,6 +61,8 @@ This is the **design**. It is not deployed or verified yet; see `project-status.
 - **Verify:** IAM Policy Simulator after deployment. **Common error:** `AccessDenied` naming the missing action.
 
 ### Deployment (not active)
+Deployment is on hold. No member is authorized to deploy during this sprint unless the team leader explicitly authorizes it.
+
 The draft in `docs/security/deferred-workflows/` would: package Lambda with
 SHA-256, build and push the image, fail on High/Critical ECR findings, sign with
 Cosign, then update Lambda and ECS. It needs ECR, ECS, Lambda, the role and the
@@ -91,7 +93,7 @@ pipeline policy tests, status audit, this guide.
 1. **Why pin actions to a SHA?** A tag can be moved to malicious code; a commit SHA cannot.
 2. **SAST vs SCA vs DAST?** Your code, your dependencies, the running application.
 3. **Why OIDC?** Short-lived credentials, nothing long-lived to leak, trust limited to a repo and branch or environment.
-4. **Why no `terraform apply` in CI?** Team governance: only the lead applies after review; it limits cost and damage.
+4. **Why no `terraform apply` in CI?** Team governance: no member may apply or deploy this sprint; deployment stays on hold unless the team leader explicitly authorizes it. This limits cost and damage.
 5. **What is a DLQ?** It isolates messages that keep failing so they do not block others.
 6. **Why non-root and read-only?** Limits what an attacker can do inside the container.
 7. **Is the project GDPR compliant?** No claim. We mapped controls; compliance needs assessment and runtime evidence.

@@ -4,8 +4,9 @@
 during this sprint. The project stays undeployed.** Do not run `terraform apply`,
 push images, change AWS services or run `terraform destroy`.
 
-If the team later approves deployment, it creates billable resources and only M1
-runs `apply`. This procedure has never been executed.
+Deployment stays on hold unless the team leader explicitly authorizes it. If that
+ever happens, it creates billable resources and the leader decides who runs `apply`.
+This procedure has never been executed.
 
 ## Before you start
 - All CI checks pass on `main`.
@@ -37,4 +38,4 @@ runs `apply`. This procedure has never been executed.
 | NACL rule limit error | See the architecture known gaps |
 
 ## Teardown
-`terraform destroy` by M1 after grading, with approval. It deletes data.
+`terraform destroy` only if the team leader explicitly authorizes it. It deletes data.

@@ -41,6 +41,14 @@ def test_api_requires_cognito_and_waf():
     assert re.search(r"data_trace_enabled\s*=\s*false", API_TF)
 
 
+def test_deployment_redeploys_on_method_and_integration_changes():
+    block = API_TF[API_TF.index('resource "aws_api_gateway_deployment"'):]
+    block = block[: block.index("lifecycle")]
+    for needle in ("aws_api_gateway_method.api", "aws_api_gateway_integration.api",
+                   "aws_api_gateway_authorizer.cognito", "authorization", "uri"):
+        assert needle in block, needle
+
+
 def test_lambda_package_is_reproducible(tmp_path):
     spec = importlib.util.spec_from_file_location("pkg", ROOT / "scripts/package_lambda.py")
     module = importlib.util.module_from_spec(spec)

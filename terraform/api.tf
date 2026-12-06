@@ -130,8 +130,29 @@ resource "aws_api_gateway_deployment" "tasks" {
   triggers = {
     redeployment = sha1(jsonencode([
       local.api_methods,
-      aws_api_gateway_authorizer.cognito.id,
-      aws_lambda_function.api.invoke_arn
+      aws_api_gateway_resource.tasks.path_part,
+      aws_api_gateway_resource.task.path_part,
+      {
+        id              = aws_api_gateway_authorizer.cognito.id
+        type            = aws_api_gateway_authorizer.cognito.type
+        identity_source = aws_api_gateway_authorizer.cognito.identity_source
+        provider_arns   = aws_api_gateway_authorizer.cognito.provider_arns
+      },
+      {
+        for key, method in aws_api_gateway_method.api : key => {
+          http_method   = method.http_method
+          resource_id   = method.resource_id
+          authorization = method.authorization
+          authorizer_id = method.authorizer_id
+        }
+      },
+      {
+        for key, integration in aws_api_gateway_integration.api : key => {
+          type                    = integration.type
+          integration_http_method = integration.integration_http_method
+          uri                     = integration.uri
+        }
+      }
     ]))
   }
 

@@ -3,10 +3,10 @@
 Levels: **I** implemented, **L** locally tested, **CI** passed in GitHub Actions,
 **D** deployed, **S** live security tested. **Nothing is D or S.**
 
-CI evidence: GitHub Actions run `47581991281` on commit `f8293eb`, 5/5 jobs passed (Gitleaks, Python security
+CI evidence: GitHub Actions run `47691831282` on commit `3dcdeef`, 5/5 jobs passed (Gitleaks, Python security
 scans, Python unit tests, Terraform format and validation, worker image build and
 hardening). This is automated CI validation only. It does not show that anything
-was deployed or that any AWS integration works. Commits added after `f8293eb`
+was deployed or that any AWS integration works. Commits added after `3dcdeef`
 need their own run. PR #21 is not merged.
 
 Still **pending** (not performed): Terraform deployment, live API testing, live AWS
