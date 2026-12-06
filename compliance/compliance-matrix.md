@@ -66,7 +66,11 @@ For each AWS Config rule, record:
 
 ## 5. Deployment and Reporting Status
 
-The Terraform configuration and CloudFormation conformance-pack template have passed local validation.
+The Terraform configuration passed `terraform validate`. Validation reported two deprecation warnings in `terraform/data.tf` concerning the DynamoDB table's `hash_key` and `range_key` arguments. These warnings do not prevent validation from succeeding.
+
+The CloudFormation conformance-pack template passed AWS CLI validation using `aws cloudformation validate-template`. The command returned `Parameters: []` with no validation errors.
+
+These results confirm local configuration and template validation only. They do not confirm successful deployment or live AWS Config rule evaluations.
 
 The AWS Config recorder and conformance pack have not yet been deployed. Therefore, no live compliance evaluation results are available.
 
