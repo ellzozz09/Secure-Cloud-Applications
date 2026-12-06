@@ -177,13 +177,19 @@ class Worker:
         logger.error(f"Task {task_id} failed: {error}")
 
     def process_task(self, task):
-        """Process a validated task within the worker pipeline."""
-        logger.info(
-            "Processing task %s: %s",
-            task["task_id"],
-            task["title"]
+        """
+        Process a validated task.
+
+        The actual business operation has not been implemented yet.
+        Fail safely instead of marking an unprocessed task as completed.
+        """
+        logger.error(
+            "Task processing is not implemented. Task %s cannot be completed.",
+            task["task_id"]
         )
-        return True
+        raise NotImplementedError(
+            "The actual task processing operation is not implemented yet."
+        )
 
     def process_message(self, message):
         receive_count = self.get_receive_count(message)

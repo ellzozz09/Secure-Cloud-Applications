@@ -35,9 +35,6 @@ resource "aws_ecs_cluster" "worker" {
 
 # 3. S3 Prefix List for ECR image layer downloads
 
-data "aws_prefix_list" "s3" {
-  name = "com.amazonaws.${var.aws_region}.s3"
-}
 
 # 4. Worker Security Group
 
@@ -46,22 +43,13 @@ resource "aws_security_group" "worker" {
   description = "Security group for ECS worker tasks"
   vpc_id      = aws_vpc.main.id
 
-  # HTTPS access to VPC interface endpoints
+  # HTTPS outbound access to public AWS service endpoints
   egress {
-    description = "HTTPS to VPC endpoints"
+    description = "HTTPS outbound"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = [aws_vpc.main.cidr_block]
-  }
-
-  # HTTPS access to S3 Gateway Endpoint
-  egress {
-    description     = "HTTPS to S3"
-    from_port       = 443
-    to_port         = 443
-    protocol        = "tcp"
-    prefix_list_ids = [data.aws_prefix_list.s3.id]
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
   tags = {
@@ -178,7 +166,7 @@ resource "aws_ecs_service" "worker" {
   name            = "${var.project_name}-worker-service"
   cluster         = aws_ecs_cluster.worker.id
   task_definition = aws_ecs_task_definition.worker.arn
-  desired_count   = 1
+  desired_count   = 0
   launch_type     = "FARGATE"
 
   platform_version = "LATEST"
@@ -187,11 +175,11 @@ resource "aws_ecs_service" "worker" {
 
   network_configuration {
     subnets = [
-      for subnet in aws_subnet.private : subnet.id
+      for subnet in aws_subnet.public : subnet.id
     ]
 
     security_groups  = [aws_security_group.worker.id]
-    assign_public_ip = false
+    assign_public_ip = true
   }
 
   deployment_minimum_healthy_percent = 100

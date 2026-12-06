@@ -376,6 +376,42 @@ class TestWorker(unittest.TestCase):
 
         self.worker.process_task.assert_not_called()
         self.worker.delete_message.assert_not_called()
+
+
+    def test_real_payload_fails_safely_without_completing_or_deleting(self):
+        import json
+
+        task = {
+            "task_id": str(uuid.uuid4()),
+            "user_sub": str(uuid.uuid4()),
+            "title": "Real worker lifecycle test",
+            "created_at": datetime.now(timezone.utc).isoformat(
+                timespec="milliseconds"
+            ),
+        }
+        message = {
+            "Attributes": {"ApproximateReceiveCount": "1"},
+            "Body": json.dumps(task),
+        }
+
+        self.worker.start_task = MagicMock()
+        self.worker.complete_task = MagicMock()
+        self.worker.delete_message = MagicMock()
+
+        with self.assertRaises(NotImplementedError):
+            self.worker.process_message(message)
+
+        self.worker.start_task.assert_called_once_with(task["task_id"])
+        self.worker.complete_task.assert_not_called()
+        self.worker.delete_message.assert_not_called()
+
+    def test_unimplemented_process_task_fails_safely(self):
+        task = VALID_TASK.copy()
+
+        with self.assertRaises(NotImplementedError):
+            self.worker.process_task(task)
+
+
     def test_update_task_status(self):
         self.worker.table.update_item = MagicMock()
         self.worker.update_task_status("123", "PROCESSING")
