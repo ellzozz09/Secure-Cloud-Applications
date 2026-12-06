@@ -1,7 +1,6 @@
 # INERT reference only: outside .github/workflows; GitHub Actions will not load it.
-# The project plan expects src/worker/Dockerfile, but reviewed M4 commit
-# 64c320f has a repository-root Dockerfile. Confirm the integrated path
-# before reactivation. Keep the root build context for root-relative COPY paths.
+# Uses the repository-root Dockerfile. Reactivate only after the AWS resources,
+# deploy role and protected m5-deploy Environment exist.
 
 name: Deploy Lambda and ECS worker
 
@@ -84,7 +83,7 @@ jobs:
 
           for required_path in \
             src/api \
-            src/worker/Dockerfile \
+            Dockerfile \
             .dockerignore \
             src/worker/requirements.txt
           do
@@ -187,7 +186,7 @@ jobs:
 
           docker buildx build \
             --platform linux/amd64 \
-            --file src/worker/Dockerfile \
+            --file Dockerfile \
             --tag "$image_tag" \
             --push \
             --metadata-file "$RUNNER_TEMP/build-metadata.json" \

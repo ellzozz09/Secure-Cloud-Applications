@@ -28,16 +28,19 @@ committed to the repository.
 
 The job uses Python 3.12.
 
-- **Bandit** scans `src/` when Python source files are present.
+- **Bandit** scans `src/` and `scripts/`.
 - **pip-audit** audits each `requirements*.txt` file found in the repository.
-- If the relevant source or requirements files are absent, the corresponding
-  scan prints a notice and is skipped.
+- The tools are version-pinned. If source or requirements files are absent,
+  the job fails instead of passing an empty scan.
 
 ### Python unit tests
 
-The job uses Python 3.12, installs discovered requirements files and `pytest`,
-then runs `pytest -q` when Python test files are present under `tests/`.
-If no test files are present, it prints a notice and skips the test run.
+The job uses Python 3.12, builds the Lambda package, installs the discovered
+requirements files and `pytest`, then runs `python -m pytest -q`.
+If no test files are present under `tests/`, the job fails. The tests include
+`tests/security/test_pipeline_policy.py`, which checks SHA pinning, no
+`terraform apply`/`destroy`, no static AWS keys, and read-only default
+permissions at workflow and job level.
 The test process removes AWS profile and credential variables, redirects AWS
 configuration and shared-credentials files to `/dev/null`, and disables EC2
 instance metadata. The test job does not configure AWS credentials; tests
@@ -47,6 +50,7 @@ should mock AWS operations and must not depend on live AWS access.
 
 The job uses Terraform 1.16.3 and runs:
 
+0. A layout check that rejects `.tf` files outside `terraform/`.
 1. `terraform fmt -check -recursive`
 2. `terraform init -backend=false -input=false -lockfile=readonly`
 3. `terraform validate`
@@ -54,6 +58,12 @@ The job uses Terraform 1.16.3 and runs:
 Initialization disables the configured remote backend and keeps the provider
 lock file read-only. These checks validate formatting and configuration; they
 do not run a Terraform plan.
+
+### Worker image build and hardening
+
+Builds the root `Dockerfile`, requires UID 10001, and imports the worker with a
+read-only root filesystem, all capabilities dropped and no network. This is not
+a vulnerability scan; ECR scan-on-push remains a deployment-time gate.
 
 ## Permissions and AWS boundary
 
@@ -94,16 +104,10 @@ The following are separate M5 deliverables and are not implemented by
   `main`; the workflow job must declare `environment: m5-deploy`. Do not enable
   the role or run deployment until the prerequisites, permissions, AWS impact,
   and cost are reviewed.
-- The deployment reference uses the planned `src/worker/Dockerfile` path with
-  repository-root build context. The M4 snapshot inspected at commit `64c320f`
-  instead has a root-level Dockerfile; confirm the final integrated path before
-  restoring any deployment workflow.
-
-- **Not present or run in this local snapshot:** no DAST workflow or scan
-  evidence exists. The workspace has no `src/` tree or OpenAPI spec, and no
-  deployed test API or test-auth configuration was verified. Authenticated
-  OWASP ZAP testing requires an OpenAPI spec, an authorized test target, and
-  Cognito test-auth configuration.
+- The deployment reference builds the repository-root `Dockerfile`.
+- **DAST:** no DAST workflow or scan evidence exists. The OpenAPI spec is at
+  `src/api/openapi.yaml`, but there is no deployed test API. Authenticated OWASP
+  ZAP testing also needs an authorized target and Cognito test-auth configuration.
 - Redacted, reviewed scan reports under `docs/security/scan-reports/`.
 
 The pull-request template is at `.github/pull_request_template.md`.
