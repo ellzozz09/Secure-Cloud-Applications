@@ -20,7 +20,7 @@ Config evaluation, end-to-end execution (API to SQS to worker to DynamoDB).
 | Cognito, API code, validation | M3 | I on `main` (PR #20), CI | Live tests |
 | API Gateway, authorizer, logs, throttling | M3 (drafted by M5) | I on PR #21, CI (validate) | M3 review |
 | Alarms | M2 (drafted by M5) | I on PR #21, CI (validate) | M2 review |
-| ECR, ECS, worker security group | M4 (drafted by M5) | I on PR #21, CI (validate) | M4 review |
+| ECR, ECS, worker security group | M4 | PR #16 open, not on `main` | See the issues above |
 | Worker task logic | M4 | **Not on `main`:** `process_task()` raises `NotImplementedError` | Implementation and stricter validation are on the unmerged M4 branch |
 | Worker Docker image | M4 | I on `main`, CI (build, non-root, read-only import) | `libzstd1` upgrade is on the unmerged M4 branch; ECR scan |
 | CI security gates, policy tests | M5 | I on PR #21, CI | Rerun after corrections; merge |
@@ -33,12 +33,16 @@ Config evaluation, end-to-end execution (API to SQS to worker to DynamoDB).
 | Final report | M5 | Draft | Evidence, team input |
 | Lessons learned, slides, rehearsal | All | Missing | Later updates |
 
-**Integration conflict to resolve before merging both:** M4's PR #16 adds
-`terraform/worker.tf`, and this PR's `terraform/ecs.tf` defines the same resource
-addresses (`aws_ecr_repository.worker`, `aws_security_group.worker`,
-`aws_ecs_task_definition.worker`, `aws_ecs_service.worker`). Whichever merges second
-fails `terraform validate` with duplicate resources. M4 and the team leader must
-decide which file stays. M4's version also uses a mutable ECR repository and the
-image tag `dev`; the team asked for immutable tags (see the deployment guide).
+**Worker infrastructure:** this PR no longer defines ECR/ECS resources. They belong to
+M4's PR #16 (`terraform/worker.tf`), which is not merged, so there is no ECR repository,
+ECS cluster, service or worker security group on `main`.
+
+**Issues to fix in PR #16 before it merges (M4):**
+- The ECR repository is named `depi-dev-worker`, but M1's ECS execution policy only
+  allows image pulls from `repository/depi/background-worker`, so tasks could not pull
+  the image. The name must match (the plan also specifies `depi/background-worker`).
+- The repository is `MUTABLE` and the task definition uses the tag `dev`; the team asked
+  for immutable tags with unique tags (the disabled deployment workflow tags with the
+  commit SHA).
 
 The project is undeployed by team decision for this sprint.

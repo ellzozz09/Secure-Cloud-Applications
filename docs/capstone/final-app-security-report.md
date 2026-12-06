@@ -14,7 +14,7 @@ See `../architecture/microservice-architecture.md`.
 | Edge | WAF managed rules and rate limit, API throttling | `terraform/waf.tf`, `terraform/api.tf` |
 | Access | Separate roles per workload; OIDC for GitHub | `terraform/security.tf` |
 | Data | Encryption, point-in-time recovery, backups, DLQ | `terraform/data.tf` |
-| Container | Pinned base image, UID 10001, read-only rootfs, no capabilities | `Dockerfile`, `terraform/ecs.tf` |
+| Container | Pinned base image, UID 10001, read-only rootfs, no capabilities | `Dockerfile`; worker ECS Terraform is in M4's PR #16 (`terraform/worker.tf`), not yet merged |
 | Pipeline | Gitleaks, Bandit, pip-audit, pytest, Terraform checks, image check | `.github/workflows/ci-security.yml` |
 | Detection | Access logs, alarms, incident playbook | `terraform/monitoring.tf`, `../security/app-incident-response-playbook.md` |
 

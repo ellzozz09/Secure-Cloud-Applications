@@ -18,12 +18,13 @@ This procedure has never been executed.
 2. `cd terraform && terraform init && terraform plan -out=tfplan`
 3. Review the plan and cost (WAF, Config, Secrets Manager, alarms, Fargate), then `terraform apply tfplan`.
 4. Build and push the image (tag must be new, tags are immutable):
-   `docker build -t "$(terraform -chdir=terraform output -raw ecr_repository_url):bootstrap" .`
-   then log in to ECR and `docker push` that tag.
+   `docker build -t "<account>.dkr.ecr.us-east-1.amazonaws.com/depi/background-worker:<unique-tag>" .`
+   then log in to ECR and `docker push` that tag. The repository name must match the
+   ECS execution role policy (`depi/background-worker`).
    ECR tags are immutable: each later push needs a new tag (the commit SHA, as the
    disabled deployment workflow does). A tag such as `dev` can only be pushed once.
 5. Check the ECR scan; stop on High or Critical findings.
-6. `aws ecs update-service --cluster depi-dev-cluster --service depi-dev-worker --desired-count 1`
+6. Scale the worker service (names are defined in `terraform/worker.tf`) with `aws ecs update-service ... --desired-count 1`.
 7. Create test users `usera`, `userb`, `auditor1` in Cognito (groups and departments are listed in `tests/api_security`).
 8. Export `API_URL`, `CLIENT_ID`, `TEST_PASSWORD`; run `pytest tests/api_security -v`.
 9. Save outputs and screenshots as evidence. Set desired count back to 0.
