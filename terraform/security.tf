@@ -296,3 +296,63 @@ resource "aws_iam_role_policy_attachment" "apigw_logs" {
   role       = aws_iam_role.apigw_logs.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs"
 }
+# ---------------------------------------------------------
+# ECS Execution Role Permissions
+# ---------------------------------------------------------
+
+resource "aws_iam_role_policy_attachment" "ecs_execution_managed" {
+  role       = aws_iam_role.ecs_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+resource "aws_iam_role_policy" "ecs_execution_secrets" {
+  name = "${var.project_name}-ecs-execution-secrets"
+  role = aws_iam_role.ecs_execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = aws_secretsmanager_secret.worker_config.arn
+      }
+    ]
+  })
+}
+
+# ---------------------------------------------------------
+# ECS Worker Task Role Permissions
+# ---------------------------------------------------------
+
+resource "aws_iam_role_policy" "ecs_worker_permissions" {
+  name = "${var.project_name}-ecs-worker-permissions"
+  role = aws_iam_role.ecs_worker_task.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ReceiveAndDeleteWorkerMessages"
+        Effect = "Allow"
+        Action = [
+          "sqs:GetQueueUrl",
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage"
+        ]
+        Resource = aws_sqs_queue.tasks.arn
+      },
+      {
+        Sid      = "UpdateTaskStatus"
+        Effect   = "Allow"
+        Action   = ["dynamodb:UpdateItem"]
+        Resource = aws_dynamodb_table.tasks.arn
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_worker_xray" {
+  role       = aws_iam_role.ecs_worker_task.name
+  policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+}
