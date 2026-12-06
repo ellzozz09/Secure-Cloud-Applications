@@ -59,7 +59,7 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 - `iam:*`.
 - `secretsmanager:*`.
 
-**Status:** Role, CloudWatch Logs attachment, X-Ray attachment, and DynamoDB/SQS application permissions implemented in Terraform. Resource integration, deployment, and permission validation pending.
+**Status:** Role, CloudWatch Logs attachment, X-Ray attachment, and DynamoDB/SQS application permissions implemented in Terraform. IAM Policy Simulator validation passed 10/10 evaluations. No live AWS deployment, deployed-role validation, or end-to-end integration validation has been performed.
 
 ### 3.3 ECS Task Execution Role
 
@@ -87,15 +87,20 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 - `depi-dev-tasks-table` for DynamoDB operations.
 - X-Ray write permissions as required by the AWS service.
 
-**Prohibited:**
-- ECR pull permissions.
-- `secretsmanager:*`.
+**Not granted:**
+- ECR image-pull permissions.
+- Secrets Manager access.
 - `dynamodb:DeleteItem`.
 - `dynamodb:GetItem`.
 - `dynamodb:PutItem`.
 - `sqs:ChangeMessageVisibility`.
+- IAM administration permissions.
 
-**Status:** Role and application permissions implemented in terraform/security.tf. Permissions are scoped to the tasks queue and DynamoDB table. X-Ray write permissions are included. Worker IAM simulation and end-to-end integration validation pending. No live AWS deployment performed.
+**Validation:** The worker IAM policy was tested in isolation using the IAM Policy Simulator. All 17 evaluation results matched the expected decisions. This included the required SQS, DynamoDB, and X-Ray permissions, as well as prohibited actions. `iam:PassRole` was tested twice across separate test groups.
+
+**Implementation note:** The current worker code uses `GetQueueUrl`, `ReceiveMessage`, `DeleteMessage`, and DynamoDB `UpdateItem`. It does not currently use `ChangeMessageVisibility` or DynamoDB `GetItem`, so these permissions have not been granted. Confirm the final worker implementation and required permissions with Member 4 before changing this policy.
+
+**Status:** Role and application permissions implemented in `terraform/security.tf`. Policy simulation passed 17/17 evaluations. No deployed IAM role, live AWS validation, or end-to-end integration validation has been performed. The worker's task-processing implementation is still incomplete.
 
 ### 3.5 API Gateway Logging Role
 
@@ -124,10 +129,10 @@ Resource-specific permissions will be scoped to actual AWS ARNs after the corres
 | ECS execution role | Implemented |
 | ECS worker task role | Implemented |
 | API Gateway logging role | Implemented |
-| Lambda DynamoDB/SQS permissions | Implemented in Terraform; resource integration and validation pending |
-| ECS execution ECR/Secrets permissions | Implemented and simulated (11/11) |
-| ECS worker SQS/DynamoDB/X-Ray permissions | Implemented in Terraform; simulator pending |
-| IAM Policy Simulator testing | Lambda 10/10; ECS execution 11/11; ECS worker pending |
+| Lambda DynamoDB/SQS permissions | Implemented in Terraform; policy simulation passed 10/10 evaluations. No live AWS validation |
+| ECS execution ECR/Secrets permissions | Implemented in Terraform; policy simulation passed 11/11 evaluations. No live AWS validation |
+| ECS worker SQS/DynamoDB/X-Ray permissions | Implemented in Terraform; policy simulation passed 17/17 evaluations. No live AWS or end-to-end validation |
+| IAM Policy Simulator testing | Lambda 10/10; ECS execution 11/11; ECS worker 17/17; 38 total evaluations (16 unique ECS worker actions). |
 
 ## 5. Security Principles
 

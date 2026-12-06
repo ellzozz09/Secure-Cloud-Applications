@@ -12,16 +12,20 @@ A key security design decision is the separation of the ECS execution role from 
 
 ### IAM Policy Validation
 
-The Lambda application policy passed all 10 custom-policy IAM Policy Simulator tests: five expected allows and five expected implicit denies.
+All three custom IAM policy documents passed custom-policy IAM Policy Simulator validation:
 
-The ECS execution policy passed all 11 custom-policy simulator tests: seven expected allows and four expected implicit denies. Negative tests confirmed that the policy did not allow image publishing, application-level DynamoDB updates, SQS message consumption, or secret modification.
+- **Lambda application policy:** 10/10 tests passed (five expected allows and five expected implicit denies).
+- **ECS execution policy:** 11/11 tests passed (seven expected allows and four expected implicit denies).
+- **ECS worker task policy:** 17/17 evaluations passed, covering SQS consumption, DynamoDB task-status updates, X-Ray tracing, and explicit privilege-boundary checks.
+
+Detailed ECS execution-role results are documented in `docs/security/ecs-execution-iam-validation.md`. Detailed ECS worker task-role results are documented in `docs/security/ecs-worker-iam-validation.md`.
 
 These tests validate the custom policy documents in isolation. They do not establish the effective permissions of deployed roles or successful live AWS execution.
 
 ### Outstanding Validation
 
-The ECS worker application policy still requires independent simulator validation. Its permissions must also be reconciled with the approved implementation plan and the final worker implementation, particularly the requirements for `sqs:ChangeMessageVisibility` and `dynamodb:GetItem`.
+The worker task-role policy must be reconciled with Member 4's final worker implementation and ECS task definition. The implementation-plan reference blueprint includes `sqs:ChangeMessageVisibility` and `dynamodb:GetItem`, which are not currently used by the inspected worker code. Any changes to the worker implementation must trigger a review of its required permissions.
 
-The ECS execution policy has passed custom-policy simulation. Integration with the ECR repository and ECS infrastructure, and end-to-end validation, remain outstanding.
+Integration of the ECS execution and worker task roles with the final ECS infrastructure, and end-to-end validation, remain outstanding.
 
 No live IAM role deployment or end-to-end AWS execution is claimed by this evidence.
