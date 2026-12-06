@@ -20,8 +20,67 @@ See `../architecture/microservice-architecture.md`.
 
 ## Testing evidence
 - Worker unit tests: 12 passed locally (Python 3.14, 4 December 2026).
-- CI on PR #21: the review reports all five jobs passing (before the review corrections).
-- Live API security tests and DAST: not run; the application is not deployed.
+- CI: GitHub Actions run `47581991281` on commit `f8293eb`, 5/5 jobs passed. This is automated validation (static
+  checks, unit tests, Terraform format/validate, image build). It is not deployment
+  or runtime validation.
+- **Pending, not performed:** Terraform deployment, live API testing, live AWS Config
+  evaluation, end-to-end execution, live API security tests and DAST. The application
+  is not deployed.
+
+## Security architecture and compliance (Member 1)
+
+### STRIDE threat model
+Full model: [`../security/stride-threat-model.md`](../security/stride-threat-model.md).
+Trust boundaries considered:
+
+| Boundary | Main threats considered | Controls |
+|---|---|---|
+| Client to WAF / API Gateway | Spoofing, injection, flooding, token theft | Cognito authorizer, WAF managed rules and rate limit, HTTPS, throttling |
+| API Gateway to Lambda | Unintended invocation, tampered input | Scoped invoke permission, input validation, ABAC checks |
+| Lambda to DynamoDB / SQS | Excess privilege, data disclosure | Separate least-privilege role, no `Scan`, encrypted data |
+| ECS Fargate worker to AWS services | Credential misuse, poisoned messages | Separate task and execution roles, no inbound access, DLQ after 3 receives |
+
+The model is a design document; its controls are verified only as far as the
+evidence below.
+
+### IAM separation and least-privilege validation
+Policy documents were evaluated with the IAM Policy Simulator
+(`aws iam simulate-custom-policy`):
+
+| IAM policy | Simulation results |
+|---|---|
+| Lambda execution policy | 10/10 |
+| ECS execution policy | 11/11 |
+| ECS worker task policy | 17/17 |
+| **Total** | **38 evaluations** |
+
+Limits of this evidence:
+- The evaluations tested the policy documents in isolation.
+- They do not establish the effective permissions of deployed IAM roles.
+- They are not live AWS or end-to-end application validation.
+- The worker tests include a repeated `iam:PassRole` check, so the 17 worker
+  evaluations cover 16 unique actions.
+- PR #14 (ECS IAM policies) is merged into `main` as of `fae0070`. The roles are
+  not deployed.
+
+Sources: `../security/iam-role-matrix.md`, `../security/ecs-execution-iam-validation.md`,
+`../security/ecs-worker-iam-validation.md`.
+
+### AWS Config and compliance
+- **Recorder:** `terraform/config.tf` records five resource types: DynamoDB table,
+  IAM policy, EC2 security group, SQS queue and Secrets Manager secret.
+- **Conformance pack** (`compliance/conformance-pack.yaml`), five rules:
+  `DYNAMODB_TABLE_ENCRYPTION_ENABLED`, `DYNAMODB_PITR_ENABLED`,
+  `IAM_POLICY_NO_STATEMENTS_WITH_FULL_ACCESS`, `VPC_SG_OPEN_ONLY_TO_AUTHORIZED_PORTS`,
+  `SQS_QUEUE_NO_PUBLIC_ACCESS`.
+- **Local validation:** `terraform validate` passed and the CloudFormation template
+  passed `aws cloudformation validate-template`.
+- **Limitation:** AWS Config has not been deployed. No live compliance evaluations
+  and no COMPLIANT results exist.
+- **Documented deviation:** Secrets Manager secrets are recorded, but the five-rule
+  pack has no dedicated Secrets Manager encryption rule. The team kept the AWS-managed
+  default key, so encryption must be verified separately from the deployed secret's
+  configuration. See `../../compliance/compliance-matrix.md`.
 
 ## Current limitations
 The worker does not process tasks yet: `process_task()` in `src/worker/worker.py`

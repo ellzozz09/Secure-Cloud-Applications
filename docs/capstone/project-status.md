@@ -3,13 +3,19 @@
 Levels: **I** implemented, **L** locally tested, **CI** passed in GitHub Actions,
 **D** deployed, **S** live security tested. **Nothing is D or S.**
 
-CI evidence: the PR #21 review reports all five jobs passing before the review
-corrections. Later commits need their own run. PR #21 is not merged.
+CI evidence: GitHub Actions run `47581991281` on commit `f8293eb`, 5/5 jobs passed (Gitleaks, Python security
+scans, Python unit tests, Terraform format and validation, worker image build and
+hardening). This is automated CI validation only. It does not show that anything
+was deployed or that any AWS integration works. Commits added after `f8293eb`
+need their own run. PR #21 is not merged.
+
+Still **pending** (not performed): Terraform deployment, live API testing, live AWS
+Config evaluation, end-to-end execution (API to SQS to worker to DynamoDB).
 
 | Requirement | Owner | Level | Pending |
 |---|---|---|---|
 | Network, DynamoDB, SQS, secret, backup | M2 | I on `main`, CI (validate) | NACL quota, endpoint routes, restore drill |
-| IAM roles | M1 | I (partial) | ECS role policies on an unmerged branch |
+| IAM roles | M1 | I on `main` (PR #14 merged); policy simulation 38/38 evaluations, policy documents only | Deployed-role and live validation |
 | WAF, AWS Config | M1 | I | Live evaluation |
 | Cognito, API code, validation | M3 | I on `main` (PR #20), CI | Live tests |
 | API Gateway, authorizer, logs, throttling | M3 (drafted by M5) | I on PR #21, CI (validate) | M3 review |

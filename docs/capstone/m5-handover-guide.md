@@ -64,7 +64,7 @@ This is the **design**. It is not deployed or verified yet; see `project-status.
 The draft in `docs/security/deferred-workflows/` would: package Lambda with
 SHA-256, build and push the image, fail on High/Critical ECR findings, sign with
 Cosign, then update Lambda and ECS. It needs ECR, ECS, Lambda, the role and the
-protected environment first. It also expects `src/worker/Dockerfile`.
+protected environment first. It builds the repository-root `Dockerfile`.
 
 ### Compliance
 The crosswalk maps controls to GDPR, HIPAA and PCI DSS. It is **not** a
@@ -85,7 +85,7 @@ pipeline policy tests, status audit, this guide.
 | Terraform referenced missing SQS/DynamoDB resources | M2's `data.tf` was merged | Confirm in CI |
 | ECS permissions too broad | Scoped to service ARN and cluster | Merged |
 | Gates could pass with nothing scanned | Fail closed | On this branch |
-| M3 Terraform outside `terraform/` | CI layout gate | M3 must move files |
+| M3 Terraform files outside `terraform/` | CI layout gate | Resolved: `terraform/api.tf` is in `terraform/`; the gate keeps new files there |
 
 ## 5. Interview questions
 1. **Why pin actions to a SHA?** A tag can be moved to malicious code; a commit SHA cannot.
