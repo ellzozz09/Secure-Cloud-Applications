@@ -7,33 +7,10 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
-# Official AWS IPv4 ranges for S3 and DynamoDB in this region.
-# These ranges are used by the private NACL because NACLs are stateless.
-data "aws_ip_ranges" "s3" {
-  regions  = [var.aws_region]
-  services = ["s3"]
-}
-
-data "aws_ip_ranges" "dynamodb" {
-  regions  = [var.aws_region]
-  services = ["dynamodb"]
-}
-
 locals {
   # Use two available AZs instead of hardcoding AZ names.
   azs = slice(data.aws_availability_zones.available.names, 0, 2)
 
-  # Merge and de-duplicate the AWS service CIDRs.
-  aws_service_cidrs = sort(tolist(toset(concat(
-    data.aws_ip_ranges.s3.cidr_blocks,
-    data.aws_ip_ranges.dynamodb.cidr_blocks
-  ))))
-
-  # Start service rules at 200; internal VPC rules use 100 and 110.
-  aws_service_cidr_rules = {
-    for index, cidr in local.aws_service_cidrs :
-    cidr => 200 + index
-  }
 }
 
 # ------------------------------------------------------------
@@ -182,17 +159,7 @@ resource "aws_network_acl" "public" {
   vpc_id     = aws_vpc.main.id
   subnet_ids = [for subnet in aws_subnet.public : subnet.id]
 
-  # Inbound HTTPS
-  ingress {
-    protocol   = "tcp"
-    rule_no    = 100
-    action     = "allow"
-    cidr_block = "0.0.0.0/0"
-    from_port  = 443
-    to_port    = 443
-  }
-
-  # Inbound ephemeral ports for response traffic
+  # Inbound ephemeral ports for return traffic from outbound connections.
   ingress {
     protocol   = "tcp"
     rule_no    = 110
@@ -202,7 +169,7 @@ resource "aws_network_acl" "public" {
     to_port    = 65535
   }
 
-  # Outbound HTTPS
+  # Outbound HTTPS for worker connections.
   egress {
     protocol   = "tcp"
     rule_no    = 100
@@ -210,16 +177,6 @@ resource "aws_network_acl" "public" {
     cidr_block = "0.0.0.0/0"
     from_port  = 443
     to_port    = 443
-  }
-
-  # Outbound ephemeral ports for response traffic
-  egress {
-    protocol   = "tcp"
-    rule_no    = 110
-    action     = "allow"
-    cidr_block = "0.0.0.0/0"
-    from_port  = 1024
-    to_port    = 65535
   }
 
   tags = {
@@ -257,31 +214,32 @@ resource "aws_network_acl_rule" "private_ingress_vpc_https" {
   to_port        = 443
 }
 
-# Private subnet inbound ephemeral return traffic from the VPC.
-resource "aws_network_acl_rule" "private_ingress_vpc_ephemeral" {
+# Allow inbound ephemeral return traffic.
+# NACLs are stateless, so response traffic must be explicitly allowed.
+resource "aws_network_acl_rule" "private_ingress_ephemeral" {
   network_acl_id = aws_network_acl.private.id
   rule_number    = 110
   egress         = false
   protocol       = "tcp"
   rule_action    = "allow"
-  cidr_block     = aws_vpc.main.cidr_block
+  cidr_block     = "0.0.0.0/0"
   from_port      = 1024
   to_port        = 65535
 }
 
-# Private subnet outbound HTTPS to resources inside this VPC.
-resource "aws_network_acl_rule" "private_egress_vpc_https" {
+# Allow outbound HTTPS, including S3 and DynamoDB Gateway Endpoint traffic.
+resource "aws_network_acl_rule" "private_egress_https" {
   network_acl_id = aws_network_acl.private.id
   rule_number    = 100
   egress         = true
   protocol       = "tcp"
   rule_action    = "allow"
-  cidr_block     = aws_vpc.main.cidr_block
+  cidr_block     = "0.0.0.0/0"
   from_port      = 443
   to_port        = 443
 }
 
-# Private subnet outbound ephemeral traffic within this VPC.
+# Allow outbound ephemeral response traffic to resources inside this VPC.
 resource "aws_network_acl_rule" "private_egress_vpc_ephemeral" {
   network_acl_id = aws_network_acl.private.id
   rule_number    = 110
@@ -292,37 +250,6 @@ resource "aws_network_acl_rule" "private_egress_vpc_ephemeral" {
   from_port      = 1024
   to_port        = 65535
 }
-
-# Allow outbound HTTPS to the published S3 and DynamoDB
-# IPv4 CIDR ranges in the configured AWS region.
-resource "aws_network_acl_rule" "private_egress_aws_services_https" {
-  for_each = local.aws_service_cidr_rules
-
-  network_acl_id = aws_network_acl.private.id
-  rule_number    = each.value
-  egress         = true
-  protocol       = "tcp"
-  rule_action    = "allow"
-  cidr_block     = each.key
-  from_port      = 443
-  to_port        = 443
-}
-
-# NACLs are stateless: allow inbound ephemeral return traffic
-# from the S3 and DynamoDB service CIDR ranges.
-resource "aws_network_acl_rule" "private_ingress_aws_services_ephemeral" {
-  for_each = local.aws_service_cidr_rules
-
-  network_acl_id = aws_network_acl.private.id
-  rule_number    = each.value
-  egress         = false
-  protocol       = "tcp"
-  rule_action    = "allow"
-  cidr_block     = each.key
-  from_port      = 1024
-  to_port        = 65535
-}
-
 # ------------------------------------------------------------
 # 10. CloudWatch Log Groups
 # ------------------------------------------------------------
