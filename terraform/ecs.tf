@@ -1,6 +1,4 @@
-# Worker platform: ECR, ECS Fargate and the worker security group.
-# Proposed for Member 4 review. Tasks cannot start until the ECS execution and
-# task role policies (feat/member1-ecs-worker-iam) are merged.
+# Canonical worker platform resources: ECR, ECS Fargate and worker security group.
 
 variable "worker_image_tag" {
   description = "Immutable ECR image tag used by the first task definition."
@@ -64,6 +62,12 @@ resource "aws_ecs_task_definition" "worker" {
       linuxParameters = {
         capabilities = { drop = ["ALL"] }
       }
+      environment = [
+        {
+          name  = "AWS_XRAY_DAEMON_ADDRESS"
+          value = "127.0.0.1:2000"
+        }
+      ]
       secrets = [
         for key in ["QUEUE_NAME", "DYNAMODB_TABLE", "AWS_REGION", "MAX_BATCH_SIZE", "POLL_WAIT_SECOND"] : {
           name      = key
@@ -76,6 +80,33 @@ resource "aws_ecs_task_definition" "worker" {
           awslogs-group         = aws_cloudwatch_log_group.worker.name
           awslogs-region        = var.aws_region
           awslogs-stream-prefix = "worker"
+        }
+      }
+    },
+    {
+      name      = "xray-daemon"
+      image     = "public.ecr.aws/xray/aws-xray-daemon:3.x"
+      essential = false
+
+      portMappings = [
+        {
+          containerPort = 2000
+          hostPort      = 2000
+          protocol      = "udp"
+        }
+      ]
+
+      command = [
+        "--bind", "0.0.0.0:2000",
+        "--bind-tcp", "0.0.0.0:2000"
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.worker.name
+          awslogs-region        = var.aws_region
+          awslogs-stream-prefix = "xray-daemon"
         }
       }
     }
