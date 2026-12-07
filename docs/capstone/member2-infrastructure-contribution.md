@@ -38,37 +38,68 @@ These details describe the local Terraform configuration; they do not establish 
 
 ### ECS Worker Network Placement
 
-The intended ECS Fargate worker placement uses the two public subnets across separate Availability Zones, with public IP assignment enabled.
+The ECS Fargate service in `terraform/ecs.tf` is configured to use the two public subnets across separate Availability Zones, with public IP assignment enabled and `desired_count = 0`. This is Terraform configuration only; no running task or runtime connectivity is claimed.
 
-The worker Security Group is intended to allow no inbound traffic and outbound TCP 443 only. Its final implementation status must be verified against the integrated Terraform configuration.
+The worker Security Group is defined in `terraform/ecs.tf`. It has no ingress rules and one egress rule: TCP 443 to `0.0.0.0/0`. This restricts egress by protocol and port but does not restrict destination addresses to S3 or DynamoDB. Its creation and runtime behavior in AWS are unverified.
 
-This design provides the worker with outbound connectivity without requiring a NAT Gateway.
+The ECS worker's public-subnet route is through the Internet Gateway. The S3 and DynamoDB Gateway Endpoints are associated only with the private route table, so the public-subnet worker does not use them. Those endpoints and the private NACL rules apply to workloads placed in the private subnets.
 
 ## 2. Network Security Controls
 
 ### Network Access Control Lists
 
-The configured NACL rules are:
+The configured NACL rules in `terraform/network.tf` are:
 
 | NACL | Direction | Protocol | Port range | Source / Destination |
 |---|---|---|---|---|
 | Public | Inbound | TCP | 1024–65535 | `0.0.0.0/0` |
 | Public | Outbound | TCP | 443 | `0.0.0.0/0` |
-| Private | Inbound | TCP | 443 | `10.20.0.0/16` |
-| Private | Inbound | TCP | 1024–65535 | `0.0.0.0/0` |
-| Private | Outbound | TCP | 443 | `0.0.0.0/0` |
-| Private | Outbound | TCP | 1024–65535 | `10.20.0.0/16` |
+| Private | Inbound | TCP | 1024–65535 | Each of the 26 S3/DynamoDB service CIDRs listed below |
+| Private | Outbound | TCP | 443 | Each of the same 26 S3/DynamoDB service CIDRs listed below |
 
-NACLs are stateless subnet-level controls, so inbound and outbound traffic must be explicitly permitted. The configured ephemeral-port rules are broad and should not be interpreted as narrowly scoped application-level access controls. Workload-level restrictions must be enforced through Security Groups.
+Each private-NACL CIDR creates one rule numbered 100–125 in each direction. The outbound rule permits an HTTPS request to the service CIDR; the inbound ephemeral-port rule permits its TCP response. NACLs are stateless, so both rules are needed. The inbound rule also permits new connections from a listed CIDR to ephemeral destination ports; NACLs do not track connection state. These rules do not permit other private-subnet traffic unless separately allowed.
+
+| Rule number | Service CIDR (inbound source and outbound destination) |
+|---:|---|
+| 100 | `1.178.4.0/23` |
+| 101 | `1.178.6.0/24` |
+| 102 | `16.15.112.0/21` |
+| 103 | `16.15.120.0/22` |
+| 104 | `16.15.156.0/22` |
+| 105 | `16.15.160.0/19` |
+| 106 | `16.15.192.0/18` |
+| 107 | `16.15.64.0/19` |
+| 108 | `16.15.96.0/20` |
+| 109 | `16.182.0.0/16` |
+| 110 | `18.34.0.0/19` |
+| 111 | `18.34.232.0/21` |
+| 112 | `3.2.103.0/24` |
+| 113 | `3.2.104.0/24` |
+| 114 | `3.2.64.0/23` |
+| 115 | `3.2.74.0/24` |
+| 116 | `3.218.180.0/22` |
+| 117 | `3.5.0.0/19` |
+| 118 | `35.71.68.0/22` |
+| 119 | `35.71.76.0/22` |
+| 120 | `44.192.134.240/28` |
+| 121 | `44.192.140.64/28` |
+| 122 | `52.119.224.0/20` |
+| 123 | `52.216.0.0/15` |
+| 124 | `52.94.0.0/22` |
+| 125 | `54.231.0.0/16` |
+
+The private rules are region-specific values for `us-east-1`. Verify or refresh them against AWS's published service ranges if the deployment Region or published ranges change. NACL entries cannot use AWS-managed prefix lists.
+
+The 26 private rules per direction exceed AWS's default quota of 20. Before a future deployment, the quota must be increased to 40 entries per direction for the target account and Region, subject to AWS approval. AWS documents the maximum as 40 per direction and notes that higher rule counts might affect network performance. No quota increase or deployment is claimed here.
 
 ### Security Groups
 
-The architecture policy requires the ECS worker Security Group to have:
+The configured ECS worker Security Group in `terraform/ecs.tf` has:
 
-- No inbound rules.
-- Outbound TCP 443 to `0.0.0.0/0`.
+- No ingress rules.
+- One egress rule: TCP 443 to `0.0.0.0/0`.
 
-The architecture document records this Security Group as planned and assigns its implementation to Member 1. Its implementation status must be confirmed against the final integrated Terraform configuration before it is described as an implemented control.
+This permits HTTPS to any IPv4 destination; it is not an S3/DynamoDB-only destination allowlist. The Security Group is configured locally, but AWS deployment and runtime behavior have not been verified.
 
 ### VPC Gateway Endpoints
 
@@ -101,19 +132,13 @@ The locally configured dashboard includes metrics for:
 - DynamoDB consumed write capacity.
 - DynamoDB throttling.
 
-The following monitoring integrations remain dependent on application-resource integration:
-
-- API Gateway latency.
-- Lambda errors.
-- ECS task health.
+API Gateway method metrics are enabled, and API Gateway 4xx/5xx and Lambda error alarms are configured in Terraform. The dashboard currently lacks API latency, Lambda error, and ECS health widgets. No live telemetry has been verified because the resources have not been deployed. ECS health monitoring remains outstanding.
 
 The existence of log groups and dashboard widgets in Terraform does not establish that deployed services are currently publishing logs or metrics.
 
 ### AWS X-Ray
 
-The IAM configuration includes X-Ray trace-submission permissions for the application roles. However, IAM permissions alone do not enable active distributed tracing.
-
-Runtime tracing configuration and end-to-end trace verification remain outstanding. The project should not claim that a complete distributed trace has been captured until the integrated application has been tested.
+Lambda active tracing and API Gateway stage tracing are configured in Terraform. The worker code is instrumented and has X-Ray permissions, but the ECS task definition has no X-Ray daemon or collector container, so worker trace delivery is incomplete. End-to-end trace delivery has not been runtime-verified, and the project should not claim a complete distributed trace until the integrated application has been tested.
 
 ## 4. Backup and Disaster Recovery
 
@@ -188,17 +213,17 @@ No recovery-time or recovery-point guarantees are claimed before the tests are e
 | Multi-AZ VPC and subnet configuration | Configured locally |
 | Public and private route tables | Configured locally |
 | S3 and DynamoDB Gateway Endpoints | Configured locally |
-| Public and private NACL rules | Configured locally |
-| Worker Security Group | Verify against final integrated Terraform; architecture document records it as planned |
+| Public and private NACL rules | Configured locally; private NACL quota increase to 40 per direction required before deployment |
+| Worker Security Group | Defined in `terraform/ecs.tf`; no ingress and TCP 443 egress to `0.0.0.0/0`; deployment/runtime behavior unverified |
 | DynamoDB, SQS and DLQ | Configured locally |
 | Secrets Manager runtime configuration | Configured locally |
 | AWS Backup vault and backup plan | Configured locally |
 | DynamoDB PITR configuration | Configured locally |
 | CloudWatch log groups | Configured locally |
 | SQS and DynamoDB dashboard widgets | Configured locally |
-| API Gateway and Lambda monitoring | Pending application-resource integration |
-| ECS monitoring | Pending application-resource integration |
-| Active X-Ray tracing | Pending runtime integration |
+| API Gateway and Lambda monitoring | Method metrics and API 4xx/5xx and Lambda error alarms defined in Terraform; dashboard widgets absent and live telemetry unverified |
+| ECS monitoring | Dashboard health widget and runtime health monitoring remain outstanding |
+| Active X-Ray tracing | Lambda and API Gateway tracing configured; worker trace delivery incomplete; end-to-end runtime verification pending |
 | ECS resilience test | Not executed |
 | DynamoDB restore test | Not executed |
 | RTO/RPO measurements | Not measured |
@@ -210,10 +235,10 @@ The current evidence is based on local Terraform configuration and supporting do
 
 The following activities remain outstanding:
 
-1. Confirm the final worker Security Group resource and its rules in the integrated Terraform configuration.
-2. Integrate API Gateway and Lambda monitoring with Member 3's application resources.
-3. Integrate ECS monitoring with Member 4's worker resources.
-4. Complete runtime X-Ray configuration and end-to-end trace verification.
+1. Obtain approval for a private NACL quota increase from 20 to 40 rules per direction in the target account and Region before any future deployment; refresh the regional service CIDRs when needed.
+2. Add API latency and Lambda error widgets to the CloudWatch dashboard, then verify telemetry after an authorized deployment.
+3. Add ECS task health dashboard/monitoring integration and verify it after an authorized deployment.
+4. Configure worker X-Ray daemon/collector delivery and verify end-to-end traces after an authorized deployment.
 5. Coordinate and execute the ECS resilience test when deployment is authorized.
 6. Execute the DynamoDB recovery test when deployment is authorized.
 7. Record actual RTO/RPO measurements and supporting evidence after the tests.
